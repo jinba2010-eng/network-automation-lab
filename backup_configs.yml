@@ -1,0 +1,23 @@
+---
+- name: Backup FRR router configs
+  hosts: routers
+  gather_facts: false
+
+  tasks:
+    - name: Ensure local backups directory exists
+      delegate_to: localhost
+      run_once: true
+      ansible.builtin.file:
+        path: "./backups"
+        state: directory
+
+    - name: Get running config via vtysh
+      ansible.builtin.command: vtysh -c "show running-config"
+      register: running_config
+      changed_when: false
+
+    - name: Save config to local backups folder
+      delegate_to: localhost
+      ansible.builtin.copy:
+        content: "{{ running_config.stdout }}\n"
+        dest: "./backups/{{ inventory_hostname }}.conf"
