@@ -19,10 +19,7 @@ topology, running inside Docker containers via Containerlab. Ansible
 connects to each router over SSH, retrieves its running configuration,
 and saves it locally. Git tracks every backup, so any configuration
 change becomes a visible diff.
-r1 ---- r2
-\ /
-\ /
-r3
+
 ## Prerequisites
 
 - Windows with WSL2 (Ubuntu), or a native Linux host
