@@ -86,7 +86,10 @@ all:
         ansible_ssh_pass: YOURPASSWORD
         ansible_connection: ssh
         ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+<<<<<<< HEAD
 ```
+=======
+>>>>>>> 8594156451dbca477fed1d90d4ad27dd08400559
 
 `UserKnownHostsFile=/dev/null` avoids host-key mismatch errors, since
 SSH host keys regenerate every time a container restarts. Always
@@ -179,11 +182,18 @@ GITEOF
 ## Project structure
 
 network-automation-lab/
+
+
 ├── topology.clab.yml
+
 ├── inventory.yml
+
 ├── backup_configs.yml
+
 ├── backups/
+
 ├── .gitignore
+
 └── README.md
 
 ## Possible next steps
