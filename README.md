@@ -71,7 +71,6 @@ indentation mistakes — YAML is whitespace-sensitive, and manual
 editing has repeatedly caused parse failures during this project:
 
 ```bash
-cat > inventory.yml << 'YAMLEOF'
 all:
   children:
     routers:
@@ -87,8 +86,6 @@ all:
         ansible_ssh_pass: YOURPASSWORD
         ansible_connection: ssh
         ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
-YAMLEOF
-```
 
 `UserKnownHostsFile=/dev/null` avoids host-key mismatch errors, since
 SSH host keys regenerate every time a container restarts. Always
@@ -181,6 +178,8 @@ GITEOF
 ## Project structure
 
 network-automation-lab/
+
+
 ├── topology.clab.yml
 ├── inventory.yml
 ├── backup_configs.yml
