@@ -24,10 +24,9 @@ change becomes a visible diff.
 
 - Windows with WSL2 (Ubuntu), or a native Linux host
 - Docker (Docker Desktop with WSL integration, or Docker Engine
-  installed natively inside WSL — see notes below on why native is
-  more reliable)
+  installed natively inside WSL)
 - [Containerlab](https://containerlab.dev/install/)
-- Ansible (`sudo apt install ansible`)
+- Ansible (`sudo apt install ansible sshpass`)
 - Git
 
 ## Setup
@@ -36,7 +35,11 @@ change becomes a visible diff.
 ```bash
 sudo containerlab deploy -t topology.clab.yml
 ```
-This creates three FRR routers and prints their management IP addresses.
+This creates three FRR routers and prints their management IP
+addresses. Container names follow the pattern
+`clab-<lab-name>-<node-name>` — the lab name comes from the `name:`
+field in `topology.clab.yml` (currently `Network-Automation-lab`), so
+containers are named `clab-Network-Automation-lab-r1`, `-r2`, `-r3`.
 
 ### 2. Confirm current IPs
 Container IPs are **not guaranteed stable** across restarts — always
@@ -47,23 +50,28 @@ sudo containerlab inspect -t topology.clab.yml
 
 ### 3. Enable SSH on each router
 The base FRR image (Alpine Linux) does not include an SSH server by
-default. Install and start it on each router:
+default. Install and start it on each router (repeat for r1, r2, r3):
 ```bash
-docker exec clab-netauto-lab-r1 apk update
-docker exec clab-netauto-lab-r1 apk add openssh
-docker exec clab-netauto-lab-r1 sh -c "echo 'root:clabpass' | chpasswd"
-docker exec clab-netauto-lab-r1 sed -i 's/#PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
-docker exec clab-netauto-lab-r1 ssh-keygen -A
-docker exec -d clab-netauto-lab-r1 /usr/sbin/sshd
+docker exec clab-Network-Automation-lab-r1 apk update
+docker exec clab-Network-Automation-lab-r1 apk add openssh
+docker exec clab-Network-Automation-lab-r1 sh -c "echo 'root:YOURPASSWORD' | chpasswd"
+docker exec clab-Network-Automation-lab-r1 sed -i 's/#PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+docker exec clab-Network-Automation-lab-r1 ssh-keygen -A
+docker exec -d clab-Network-Automation-lab-r1 /usr/sbin/sshd
 ```
-Repeat for r2 and r3.
 
 **Note:** sshd does not persist automatically if the container
 restarts — it needs to be relaunched with the same `docker exec -d`
 command after any Containerlab redeploy.
 
-### 4. Update inventory.yml with current IPs
-```yaml
+### 4. Create inventory.yml with current IPs
+
+Use a heredoc rather than an interactive editor (`vi`/`nano`) to avoid
+indentation mistakes — YAML is whitespace-sensitive, and manual
+editing has repeatedly caused parse failures during this project:
+
+```bash
+cat > inventory.yml << 'YAMLEOF'
 all:
   children:
     routers:
@@ -76,12 +84,16 @@ all:
           ansible_host: <r3's current IP>
       vars:
         ansible_user: root
-        ansible_ssh_pass: clabpass
+        ansible_ssh_pass: YOURPASSWORD
         ansible_connection: ssh
         ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+YAMLEOF
 ```
+
 `UserKnownHostsFile=/dev/null` avoids host-key mismatch errors, since
-SSH host keys regenerate every time a container restarts.
+SSH host keys regenerate every time a container restarts. Always
+`cat inventory.yml` afterward to visually confirm indentation before
+running Ansible against it.
 
 ### 5. Test connectivity
 ```bash
@@ -97,44 +109,85 @@ This saves each router's running config into `backups/r1.conf`,
 `r2.conf`, `r3.conf`.
 
 ### 7. Track changes with Git
+
+Initialize Git **at the project root**, not inside `backups/` — this
+keeps topology, inventory, playbook, and backup history in one
+unified repository from the start:
 ```bash
-cd backups
 git init
 git add .
-git commit -m "Initial config backup"
+git commit -m "Initial commit"
 ```
+
 Make a change on a router (e.g. add a static route), re-run the
 playbook, and `git diff` will show exactly what changed.
 
+### 8. Exclude Containerlab's runtime state from Git
+
+Containerlab writes its own working directory
+(`clab-<lab-name>/`) containing TLS certs and auto-generated inventory
+files — this is regenerated on every deploy and shouldn't be
+version-controlled:
+```bash
+cat > .gitignore << 'GITEOF'
+clab-*/
+*.pyc
+__pycache__/
+GITEOF
+```
+
 ## Lessons learned (real issues hit while building this)
 
-- **Docker Desktop's WSL2 integration is incompatible with
-  Containerlab's networking** — it caused a `Failed to lookup link`
-  bridge error. Fixed by installing Docker Engine natively inside WSL
-  instead of relying on Docker Desktop's backend.
-- **FRR's base image is Alpine, not Debian** — `apt-get` doesn't exist;
-  `apk` is the correct package manager.
-- **FRR's `hostname` command is cosmetic and vtysh-only** — it does not
-  persist to disk the way `ip route` and other daemon-level config
-  does. Static routes are a more reliable way to demonstrate real
-  persistent config change.
+- **FRR's base image is Alpine, not Debian** — `apt-get` doesn't
+  exist; `apk` is the correct package manager.
+- **FRR's `hostname` command is cosmetic and vtysh-only** — it does
+  not persist to disk the way `ip route` and other daemon-level
+  config does. Static routes are a more reliable way to demonstrate
+  real persistent config change.
 - **SSH host keys regenerate on every container restart** — this
   triggers "REMOTE HOST IDENTIFICATION HAS CHANGED" warnings and
   blocks Ansible. Fixed by disabling host key checking entirely for
   this local, disposable lab (`UserKnownHostsFile=/dev/null`).
 - **Container IPs are not stable across restarts** — always verify
   with `containerlab inspect` before trusting an inventory file, since
-  role assignment can silently swap (r1 and r2 swapped IPs during
-  testing, causing mismatched backup files until caught via a Git
-  diff that flagged the wrong hostname in the wrong file).
+  role assignment can silently swap.
+- **Manual editing in `vi`/`nano` is a common source of YAML parse
+  failures** — mismatched indentation (even a single space) breaks
+  YAML entirely. Using a heredoc (`cat > file << 'EOF' ... EOF`) to
+  write config files in one shot avoids this class of error
+  completely.
+- **Filename typos cause confusing, silent failures** — a file named
+  `inventpry.yml` instead of `inventory.yml` doesn't error immediately;
+  Ansible just can't find/parse `inventory.yml` and reports a generic
+  parse warning. Always `ls -la *.yml` to confirm exact filenames when
+  something "should" work but doesn't.
+- **Reconnecting a rebuilt local project to an existing GitHub repo
+  requires a merge of unrelated histories**, since Git treats a fresh
+  `git init` as having no shared ancestry with the remote:
+```bash
+  git remote add origin <repo-url>
+  git branch -M main
+  git config pull.rebase false
+  git pull origin main --allow-unrelated-histories
+```
+  Conflicts on files that exist in both histories are expected and
+  can be resolved by keeping the local (rebuilt) version:
+```bash
+  git show :2:<file> > <file>   # :2 is "ours" in a merge conflict
+  git add .
+  git commit
+```
 
 ## Project structure
+
 network-automation-lab/
-├── topology.clab.yml # Containerlab network topology
-├── inventory.yml # Ansible inventory (device IPs & credentials)
-├── backup_configs.yml # Ansible playbook: pulls and saves configs
-├── backups/ # Git-tracked config backup history
+├── topology.clab.yml
+├── inventory.yml
+├── backup_configs.yml
+├── backups/
+├── .gitignore
 └── README.md
+
 ## Possible next steps
 
 - Schedule the backup playbook via cron for daily automated backups
@@ -150,3 +203,5 @@ network-automation-lab/
 Built as part of the APNIC Fellowship 2026 program, project theme:
 network automation. Built from zero prior background in Ansible,
 Containerlab, or network automation tooling.
+EOF
+
