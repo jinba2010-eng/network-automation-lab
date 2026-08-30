@@ -181,10 +181,15 @@ network-automation-lab/
 
 
 ├── topology.clab.yml
+
 ├── inventory.yml
+
 ├── backup_configs.yml
+
 ├── backups/
+
 ├── .gitignore
+
 └── README.md
 
 ## Possible next steps
