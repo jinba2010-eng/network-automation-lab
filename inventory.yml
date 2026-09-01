@@ -3,9 +3,9 @@ all:
     routers:
       hosts:
         r1:
-          ansible_host: 172.20.20.3
-        r2:
           ansible_host: 172.20.20.2
+        r2:
+          ansible_host: 172.20.20.3
         r3:
           ansible_host: 172.20.20.4
       vars:
@@ -13,4 +13,4 @@ all:
         ansible_ssh_pass: nim@123
         ansible_connection: ssh
         ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
-
+        ansible_python_interpreter: /usr/bin/python3.10
